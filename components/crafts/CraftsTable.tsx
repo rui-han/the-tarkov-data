@@ -6,8 +6,14 @@ import { useCrafts } from "@/hooks/useCrafts";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useHideoutStations } from "@/hooks/useHideoutData";
 import { useItems } from "@/hooks/useItems";
+import { usePagination } from "@/hooks/usePagination";
+import { useTableSort } from "@/hooks/useTableSort";
 import { useTasks } from "@/hooks/useTasks";
 import { useGameMode } from "@/contexts/GameModeContext";
+import DataError from "@/components/layout/DataError";
+import SortableTableHead, {
+  type SortableColumn,
+} from "@/components/common/SortableTableHead";
 import FallbackImage from "@/components/hideout/FallbackImage";
 import {
   buildRows,
@@ -15,7 +21,8 @@ import {
   formatProfit,
   sortCrafts,
 } from "@/lib/crafts";
-import { ROUBLES_ID, formatDuration, formatPrice } from "@/lib/hideout";
+import { formatDuration, formatPrice } from "@/lib/format";
+import { ROUBLES_ID } from "@/lib/pricing";
 import type {
   CraftFilters,
   CraftItemEntry,
@@ -23,7 +30,7 @@ import type {
   CraftSortKey,
 } from "@/types/craft";
 import type { HideoutStation } from "@/types/hideout";
-import type { Item, SortOrder } from "@/types/item";
+import type { Item } from "@/types/item";
 import {
   Alert,
   Box,
@@ -36,24 +43,15 @@ import {
   TableBody,
   TableCell,
   TableContainer,
-  TableHead,
   TablePagination,
   TableRow,
-  TableSortLabel,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 
-interface Column {
-  id: string;
-  label: string;
-  sortKey?: CraftSortKey;
-  align?: "left" | "right";
-}
-
-const columns: Column[] = [
+const columns: SortableColumn<CraftSortKey>[] = [
   { id: "product", label: "Product", sortKey: "product" },
   { id: "station", label: "Station", sortKey: "station" },
   { id: "duration", label: "Time", sortKey: "duration" },
@@ -71,7 +69,11 @@ const columns: Column[] = [
 
 // text columns, time and cost start ascending; the money columns start with
 // the biggest value
-const DESC_FIRST = new Set<CraftSortKey>(["value", "profit", "profitPerHour"]);
+const DESC_FIRST: ReadonlySet<CraftSortKey> = new Set<CraftSortKey>([
+  "value",
+  "profit",
+  "profitPerHour",
+]);
 
 /* ------------------------------------------------------------------ */
 /* one item pill                                                      */
@@ -287,10 +289,11 @@ export default function CraftsTable() {
   );
   const [profitableOnly, setProfitableOnly] = useState(false);
   const [hideTaskLocked, setHideTaskLocked] = useState(false);
-  const [sortKey, setSortKey] = useState<CraftSortKey>("profitPerHour");
-  const [order, setOrder] = useState<SortOrder>("desc");
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(25);
+  const { sortKey, order, handleSort } = useTableSort<CraftSortKey>(
+    "profitPerHour",
+    "desc",
+    DESC_FIRST,
+  );
 
   const isLoading = craftsLoading || itemsLoading || stationsLoading;
 
@@ -336,10 +339,9 @@ export default function CraftsTable() {
     [sorted, filters],
   );
 
-  // back to the first page whenever the result list changes
-  useEffect(() => {
-    setPage(0);
-  }, [filters, sortKey, order, gameMode, rowsPerPage]);
+  const { visible, paginationProps } = usePagination(filtered, {
+    resetKey: JSON.stringify([filters, sortKey, order, gameMode]),
+  });
 
   // a station that no longer exists (e.g. after switching game mode) would
   // silently show nothing
@@ -353,33 +355,10 @@ export default function CraftsTable() {
     }
   }, [isLoading, stationId, stationOptions]);
 
-  const visible = filtered.slice(
-    page * rowsPerPage,
-    page * rowsPerPage + rowsPerPage,
-  );
-
   const taskLabel = (taskId: string) =>
     tasksById.get(taskId)?.name ?? (tasksLoading ? "…" : "Unknown task");
 
-  const handleSort = (key: CraftSortKey) => {
-    if (key === sortKey) {
-      setOrder((o) => (o === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(key);
-      setOrder(DESC_FIRST.has(key) ? "desc" : "asc");
-    }
-  };
-
-  if (error) {
-    console.error("Error fetching crafts data:", error);
-    return (
-      <Box sx={{ p: 4 }}>
-        <Alert severity="error">
-          Failed to load crafts data. Please try again later.
-        </Alert>
-      </Box>
-    );
-  }
+  if (error) return <DataError error={error} what="crafts" />;
 
   if (shapeError) {
     return (
@@ -479,35 +458,12 @@ export default function CraftsTable() {
           <Paper>
             <TableContainer sx={{ overflowX: "auto" }}>
               <Table aria-label="Crafts Table" sx={{ minWidth: 1100 }}>
-                <TableHead>
-                  <TableRow>
-                    {columns.map((column) => (
-                      <TableCell
-                        key={column.id}
-                        align={column.align}
-                        sortDirection={
-                          column.sortKey && sortKey === column.sortKey
-                            ? order
-                            : false
-                        }
-                      >
-                        {column.sortKey ? (
-                          <TableSortLabel
-                            active={sortKey === column.sortKey}
-                            direction={
-                              sortKey === column.sortKey ? order : "asc"
-                            }
-                            onClick={() => handleSort(column.sortKey!)}
-                          >
-                            {column.label}
-                          </TableSortLabel>
-                        ) : (
-                          column.label
-                        )}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                </TableHead>
+                <SortableTableHead
+                  columns={columns}
+                  sortKey={sortKey}
+                  order={order}
+                  onSort={handleSort}
+                />
 
                 <TableBody>
                   {visible.map((row) => (
@@ -530,13 +486,7 @@ export default function CraftsTable() {
             <TablePagination
               component="div"
               rowsPerPageOptions={[25, 50, 100]}
-              count={filtered.length}
-              rowsPerPage={rowsPerPage}
-              page={page}
-              onPageChange={(_, newPage) => setPage(newPage)}
-              onRowsPerPageChange={(e) =>
-                setRowsPerPage(parseInt(e.target.value, 10))
-              }
+              {...paginationProps}
             />
           </Paper>
 
@@ -545,11 +495,11 @@ export default function CraftsTable() {
             color="text.secondary"
             sx={{ display: "block", mt: 1 }}
           >
-            Cost is the flea price of the consumed ingredients (24h low, falling
-            back to the 24h average); tools are not consumed and not counted.
-            Value is the flea price of the product, or the best trader buy-back
-            price when it can&apos;t be sold on the flea market. Flea market
-            fees are not included, so profits are an upper estimate.
+            Prices are the lowest current flea market offers. Cost is the price
+            of the consumed ingredients (N/A when one of them has no offer);
+            tools are not consumed and not counted. Value is the flea price of
+            the product, or the best trader buy-back price when it has no offer.
+            Flea market fees are not included, so profits are an upper estimate.
           </Typography>
         </>
       )}

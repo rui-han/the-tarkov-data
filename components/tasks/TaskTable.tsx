@@ -1,14 +1,19 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePagination } from "@/hooks/usePagination";
+import { useTableSort } from "@/hooks/useTableSort";
 import { useMapMap, useTasks } from "@/hooks/useTasks";
 import { useTraderMap } from "@/hooks/useHideoutData";
+import { useGameMode } from "@/contexts/GameModeContext";
+import DataError from "@/components/layout/DataError";
+import SortableTableHead, {
+  type SortableColumn,
+} from "@/components/common/SortableTableHead";
 import FallbackImage from "@/components/hideout/FallbackImage";
 import TaskDetails from "./TaskDetails";
 import { ANY_MAP, filterTasks, sortTasks } from "@/lib/tasks";
-import { useGameMode } from "@/contexts/GameModeContext";
-import type { SortOrder } from "@/types/item";
 import type { Trader } from "@/types/hideout";
 import type {
   GameMap,
@@ -32,10 +37,8 @@ import {
   TableBody,
   TableCell,
   TableContainer,
-  TableHead,
   TablePagination,
   TableRow,
-  TableSortLabel,
   TextField,
   Tooltip,
   Typography,
@@ -44,14 +47,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 
-interface Column {
-  id: string;
-  label: string;
-  sortKey?: TaskSortKey;
-  align?: "left" | "center" | "right";
-}
-
-const columns: Column[] = [
+const columns: SortableColumn<TaskSortKey>[] = [
   { id: "expand", label: "" },
   { id: "image", label: "" },
   { id: "name", label: "Task", sortKey: "name" },
@@ -64,7 +60,9 @@ const columns: Column[] = [
 ];
 
 // most columns start ascending; experience starts with the biggest value
-const DESC_FIRST = new Set<TaskSortKey>(["experience"]);
+const DESC_FIRST: ReadonlySet<TaskSortKey> = new Set<TaskSortKey>([
+  "experience",
+]);
 
 /* ------------------------------------------------------------------ */
 /* one task row (+ expandable details)                                */
@@ -255,11 +253,12 @@ export default function TaskTable() {
   const [mapId, setMapId] = useState("");
   const [kappaOnly, setKappaOnly] = useState(false);
   const [lightkeeperOnly, setLightkeeperOnly] = useState(false);
-  const [sortKey, setSortKey] = useState<TaskSortKey>("minPlayerLevel");
-  const [order, setOrder] = useState<SortOrder>("asc");
+  const { sortKey, order, handleSort } = useTableSort<TaskSortKey>(
+    "minPlayerLevel",
+    "asc",
+    DESC_FIRST,
+  );
   const { gameMode } = useGameMode();
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(25);
 
   const { tasks, error, isLoading, shapeError } = useTasks();
   // names only; these never block the page
@@ -320,35 +319,12 @@ export default function TaskTable() {
     [sortedTasks, filters],
   );
 
-  // back to the first page whenever the result list changes
-  useEffect(() => {
-    setPage(0);
-  }, [filters, sortKey, order, gameMode, rowsPerPage]);
-
-  const visibleTasks = filteredTasks.slice(
-    page * rowsPerPage,
-    page * rowsPerPage + rowsPerPage,
+  const { visible: visibleTasks, paginationProps } = usePagination(
+    filteredTasks,
+    { resetKey: JSON.stringify([filters, sortKey, order, gameMode]) },
   );
 
-  const handleSort = (key: TaskSortKey) => {
-    if (key === sortKey) {
-      setOrder((o) => (o === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(key);
-      setOrder(DESC_FIRST.has(key) ? "desc" : "asc");
-    }
-  };
-
-  if (error) {
-    console.error("Error fetching tasks data:", error);
-    return (
-      <Box sx={{ p: 4 }}>
-        <Alert severity="error">
-          Failed to load tasks data. Please try again later.
-        </Alert>
-      </Box>
-    );
-  }
+  if (error) return <DataError error={error} what="tasks" />;
 
   if (shapeError) {
     return (
@@ -451,33 +427,12 @@ export default function TaskTable() {
         <Paper>
           <TableContainer sx={{ overflowX: "auto" }}>
             <Table aria-label="Tasks Table" sx={{ minWidth: 900 }}>
-              <TableHead>
-                <TableRow>
-                  {columns.map((column) => (
-                    <TableCell
-                      key={column.id}
-                      align={column.align}
-                      sortDirection={
-                        column.sortKey && sortKey === column.sortKey
-                          ? order
-                          : false
-                      }
-                    >
-                      {column.sortKey ? (
-                        <TableSortLabel
-                          active={sortKey === column.sortKey}
-                          direction={sortKey === column.sortKey ? order : "asc"}
-                          onClick={() => handleSort(column.sortKey!)}
-                        >
-                          {column.label}
-                        </TableSortLabel>
-                      ) : (
-                        column.label
-                      )}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
+              <SortableTableHead
+                columns={columns}
+                sortKey={sortKey}
+                order={order}
+                onSort={handleSort}
+              />
 
               <TableBody>
                 {visibleTasks.map((task) => (
@@ -498,13 +453,7 @@ export default function TaskTable() {
           <TablePagination
             component="div"
             rowsPerPageOptions={[25, 50, 100]}
-            count={filteredTasks.length}
-            rowsPerPage={rowsPerPage}
-            page={page}
-            onPageChange={(_, newPage) => setPage(newPage)}
-            onRowsPerPageChange={(e) =>
-              setRowsPerPage(parseInt(e.target.value, 10))
-            }
+            {...paginationProps}
           />
         </Paper>
       )}

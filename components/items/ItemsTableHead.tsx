@@ -1,14 +1,9 @@
-import { TableCell, TableHead, TableRow, TableSortLabel } from "@mui/material";
+import SortableTableHead, {
+  type SortableColumn,
+} from "@/components/common/SortableTableHead";
 import type { ItemSortKey, SortOrder } from "@/types/item";
 
-interface Column {
-  id: string;
-  label: string;
-  sortKey?: ItemSortKey;
-  align?: "left" | "right";
-}
-
-export const ITEM_COLUMNS: Column[] = [
+export const ITEM_COLUMNS: SortableColumn<ItemSortKey>[] = [
   { id: "favorite", label: "" },
   { id: "image", label: "" },
   { id: "name", label: "Name", sortKey: "name" },
@@ -48,30 +43,11 @@ export default function ItemsTableHead({
   onSort,
 }: ItemsTableHeadProps) {
   return (
-    <TableHead>
-      <TableRow>
-        {ITEM_COLUMNS.map((column) => (
-          <TableCell
-            key={column.id}
-            align={column.align}
-            sortDirection={
-              column.sortKey && sortKey === column.sortKey ? order : false
-            }
-          >
-            {column.sortKey ? (
-              <TableSortLabel
-                active={sortKey === column.sortKey}
-                direction={sortKey === column.sortKey ? order : "asc"}
-                onClick={() => onSort(column.sortKey!)}
-              >
-                {column.label}
-              </TableSortLabel>
-            ) : (
-              column.label
-            )}
-          </TableCell>
-        ))}
-      </TableRow>
-    </TableHead>
+    <SortableTableHead
+      columns={ITEM_COLUMNS}
+      sortKey={sortKey}
+      order={order}
+      onSort={onSort}
+    />
   );
 }

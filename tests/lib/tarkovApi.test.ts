@@ -14,6 +14,7 @@ import {
   TarkovFetchError,
   canUseSavedCopy,
   fetchTarkovJson,
+  isNotFoundError,
   tarkovPath,
 } from "@/lib/tarkovApi";
 
@@ -218,5 +219,14 @@ describe("the status endpoint", () => {
     // there is no saved copy to look for
     expect(hasCached).not.toHaveBeenCalled();
     expect(loadCached).not.toHaveBeenCalled();
+  });
+});
+
+describe("isNotFoundError", () => {
+  it("is true only for a 404 from the data source", () => {
+    expect(isNotFoundError(new TarkovFetchError("x", 404))).toBe(true);
+    expect(isNotFoundError(new TarkovFetchError("x", 503))).toBe(false);
+    expect(isNotFoundError(new TypeError("fetch failed"))).toBe(false);
+    expect(isNotFoundError(null)).toBe(false);
   });
 });

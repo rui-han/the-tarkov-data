@@ -231,10 +231,11 @@ describe("computeEconomics", () => {
     expect(econ.value).toBe(1000);
   });
 
-  it("falls back to the 24h average, then to the trader price", () => {
+  it("values a product at the flea price, else the trader price, never the average", () => {
+    // only a 24h average and no current offer: nobody can get that price
     expect(
       computeEconomics(craft({ productItemId: "avgonly" }), items).value,
-    ).toBe(700);
+    ).toBeNull();
     expect(
       computeEconomics(craft({ productItemId: "noflea" }), items).value,
     ).toBe(400);

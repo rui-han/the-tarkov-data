@@ -209,7 +209,7 @@ describe("parseItems", () => {
       name: "590c2e1186f77425357b6124 Name",
       normalizedName: "toolset",
       iconLink: "https://example.com/toolset.webp",
-      low24hPrice: 100,
+      lastLowPrice: 100,
       avg24hPrice: 120,
     },
     { id: "other", name: "Other", normalizedName: "other" },
@@ -223,8 +223,7 @@ describe("parseItems", () => {
       id: "590c2e1186f77425357b6124",
       name: "Toolset",
       iconLink: "https://example.com/toolset.webp",
-      lowPrice: 100,
-      avgPrice: 120,
+      lastLowPrice: 100,
     });
   });
 
@@ -242,20 +241,25 @@ describe("parseItems", () => {
     expect(parseItems({ items: keyed }, wanted).size).toBe(1);
   });
 
-  it("treats missing or zero prices as null", () => {
+  it("only counts the current lowest offer as a price", () => {
     const map = parseItems(
-      { items: [{ id: "x", name: "X", low24hPrice: 0 }] },
-      new Set(["x"]),
+      {
+        items: [
+          { id: "x", name: "X", lastLowPrice: 0 },
+          { id: "y", name: "Y", low24hPrice: 50, avg24hPrice: 60 },
+        ],
+      },
+      new Set(["x", "y"]),
     );
-    expect(map.get("x")?.lowPrice).toBeNull();
-    expect(map.get("x")?.avgPrice).toBeNull();
+    expect(map.get("x")?.lastLowPrice).toBeNull();
+    expect(map.get("y")?.lastLowPrice).toBeNull();
   });
 });
 
 describe("levelCost", () => {
   const items = new Map<string, HideoutItem>([
-    ["a", { id: "a", name: "A", lowPrice: 1000, avgPrice: 1200 }],
-    ["b", { id: "b", name: "B", lowPrice: null, avgPrice: 500 }],
+    ["a", { id: "a", name: "A", lastLowPrice: 1000 }],
+    ["b", { id: "b", name: "B", lastLowPrice: null }],
   ]);
   const req = (itemId: string, count: number): ItemRequirement => ({
     id: itemId,
@@ -269,7 +273,8 @@ describe("levelCost", () => {
       [req("a", 2), req("b", 1), req(ROUBLES_ID, 100000), req("zzz", 1)],
       items,
     );
-    expect(result).toEqual({ total: 2000 + 500 + 100000, missing: 1 });
+    // b has no offer and zzz is unknown: both are missing, neither is guessed
+    expect(result).toEqual({ total: 2000 + 100000, missing: 2 });
   });
 });
 
@@ -335,8 +340,8 @@ describe("summarizeLevels", () => {
     },
   });
   const prices = new Map<string, HideoutItem>([
-    ["p", { id: "p", name: "P", lowPrice: 100, avgPrice: null }],
-    ["q", { id: "q", name: "Q", lowPrice: null, avgPrice: null }],
+    ["p", { id: "p", name: "P", lastLowPrice: 100 }],
+    ["q", { id: "q", name: "Q", lastLowPrice: null }],
   ]);
 
   it("totals each level and keeps running sums", () => {

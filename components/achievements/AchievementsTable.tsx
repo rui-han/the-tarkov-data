@@ -3,7 +3,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useAchievements } from "@/hooks/useAchievements";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePagination } from "@/hooks/usePagination";
+import { useTableSort } from "@/hooks/useTableSort";
 import { useGameMode } from "@/contexts/GameModeContext";
+import DataError from "@/components/layout/DataError";
+import SortableTableHead, {
+  type SortableColumn,
+} from "@/components/common/SortableTableHead";
 import FallbackImage from "@/components/hideout/FallbackImage";
 import {
   filterAchievements,
@@ -17,7 +23,6 @@ import {
   rarityTheme,
   sideTheme,
 } from "@/utils/achievement-utils";
-import type { SortOrder } from "@/types/item";
 import type {
   Achievement,
   AchievementFilters,
@@ -37,23 +42,15 @@ import {
   TableBody,
   TableCell,
   TableContainer,
-  TableHead,
   TablePagination,
   TableRow,
-  TableSortLabel,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 
-interface Column {
-  id: string;
-  label: string;
-  sortKey?: AchievementSortKey;
-}
-
-const columns: Column[] = [
+const columns: SortableColumn<AchievementSortKey>[] = [
   { id: "image", label: "" },
   { id: "name", label: "Achievement", sortKey: "name" },
   { id: "rarity", label: "Rarity", sortKey: "rarity" },
@@ -65,9 +62,11 @@ const columns: Column[] = [
   },
 ];
 
-// Text columns start ascending. The two "how rare" columns start with the
-// rarest first: highest rank for rarity, lowest completion for the percentage.
-const DESC_FIRST = new Set<AchievementSortKey>(["rarity"]);
+// Text columns start ascending. Rarity starts with the rarest first (highest
+// rank); the completion column starts with the lowest percentage.
+const DESC_FIRST: ReadonlySet<AchievementSortKey> = new Set<AchievementSortKey>(
+  ["rarity"],
+);
 
 const AchievementRow = React.memo(function AchievementRow({
   achievement: a,
@@ -171,10 +170,11 @@ export default function AchievementsTable() {
   const [rarity, setRarity] = useState("");
   const [side, setSide] = useState("");
   const [visibility, setVisibility] = useState<VisibilityFilter>("all");
-  const [sortKey, setSortKey] = useState<AchievementSortKey>("name");
-  const [order, setOrder] = useState<SortOrder>("asc");
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(25);
+  const { sortKey, order, handleSort } = useTableSort<AchievementSortKey>(
+    "name",
+    "asc",
+    DESC_FIRST,
+  );
 
   const rarityOptions = useMemo(
     () => listRarities(achievements),
@@ -196,10 +196,9 @@ export default function AchievementsTable() {
     [sorted, filters],
   );
 
-  // back to the first page whenever the result list changes
-  useEffect(() => {
-    setPage(0);
-  }, [filters, sortKey, order, gameMode, rowsPerPage]);
+  const { visible, paginationProps } = usePagination(filtered, {
+    resetKey: JSON.stringify([filters, sortKey, order, gameMode]),
+  });
 
   // a filter value that no longer exists (e.g. after switching game mode)
   // would silently show nothing
@@ -208,30 +207,7 @@ export default function AchievementsTable() {
     if (side && !sideOptions.some((o) => o.value === side)) setSide("");
   }, [rarity, side, rarityOptions, sideOptions]);
 
-  const visible = filtered.slice(
-    page * rowsPerPage,
-    page * rowsPerPage + rowsPerPage,
-  );
-
-  const handleSort = (key: AchievementSortKey) => {
-    if (key === sortKey) {
-      setOrder((o) => (o === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(key);
-      setOrder(DESC_FIRST.has(key) ? "desc" : "asc");
-    }
-  };
-
-  if (error) {
-    console.error("Error fetching achievement data:", error);
-    return (
-      <Box sx={{ p: 4 }}>
-        <Alert severity="error">
-          Failed to load achievement data. Please try again later.
-        </Alert>
-      </Box>
-    );
-  }
+  if (error) return <DataError error={error} what="achievements" />;
 
   if (shapeError) {
     return (
@@ -338,34 +314,12 @@ export default function AchievementsTable() {
           <Paper>
             <TableContainer sx={{ overflowX: "auto" }}>
               <Table aria-label="Achievements Table" sx={{ minWidth: 700 }}>
-                <TableHead>
-                  <TableRow>
-                    {columns.map((column) => (
-                      <TableCell
-                        key={column.id}
-                        sortDirection={
-                          column.sortKey && sortKey === column.sortKey
-                            ? order
-                            : false
-                        }
-                      >
-                        {column.sortKey ? (
-                          <TableSortLabel
-                            active={sortKey === column.sortKey}
-                            direction={
-                              sortKey === column.sortKey ? order : "asc"
-                            }
-                            onClick={() => handleSort(column.sortKey!)}
-                          >
-                            {column.label}
-                          </TableSortLabel>
-                        ) : (
-                          column.label
-                        )}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                </TableHead>
+                <SortableTableHead
+                  columns={columns}
+                  sortKey={sortKey}
+                  order={order}
+                  onSort={handleSort}
+                />
                 <TableBody>
                   {visible.map((a) => (
                     <AchievementRow key={a.id} achievement={a} />
@@ -377,13 +331,7 @@ export default function AchievementsTable() {
             <TablePagination
               component="div"
               rowsPerPageOptions={[25, 50, 100]}
-              count={filtered.length}
-              rowsPerPage={rowsPerPage}
-              page={page}
-              onPageChange={(_, newPage) => setPage(newPage)}
-              onRowsPerPageChange={(e) =>
-                setRowsPerPage(parseInt(e.target.value, 10))
-              }
+              {...paginationProps}
             />
           </Paper>
 
