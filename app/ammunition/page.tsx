@@ -1,7 +1,9 @@
 "use client";
 
+import { Suspense } from "react";
 import { useAmmoData } from "@/hooks/useAmmoData";
 // components
+import DataError from "@/components/layout/DataError";
 import HowToRead from "@/components/ammunition/HowToRead";
 import AmmoTable from "@/components/ammunition/AmmoTable";
 // MUI
@@ -10,7 +12,6 @@ import {
   Accordion,
   AccordionSummary,
   AccordionDetails,
-  Alert,
   CircularProgress,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -18,15 +19,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 export default function Ammunition() {
   const { ammo, error, isLoading } = useAmmoData();
 
-  if (error) {
-    return (
-      <Box sx={{ p: 4 }}>
-        <Alert severity="error">
-          Failed to load ammunition data. Please try again later.
-        </Alert>
-      </Box>
-    );
-  }
+  if (error) return <DataError error={error} what="ammunition data" />;
 
   if (isLoading) {
     return (
@@ -54,7 +47,9 @@ export default function Ammunition() {
         </AccordionDetails>
       </Accordion>
 
-      <AmmoTable ammo={ammo} />
+      <Suspense>
+        <AmmoTable ammo={ammo} />
+      </Suspense>
     </Box>
   );
 }

@@ -1,4 +1,24 @@
 import { toArray } from "@/lib/tarkovApi";
+import {
+  displayName,
+  humanizeId,
+  looksUntranslated,
+  prettifyName,
+  translate,
+  type Translations,
+} from "@/lib/names";
+import {
+  isRecord,
+  num,
+  numOrNull,
+  positiveOrNull,
+  records,
+  refId,
+  str,
+  type UnknownRecord,
+} from "@/lib/parse";
+import { buyPrice } from "@/lib/pricing";
+import { safeUrl } from "@/lib/safeUrl";
 import type {
   HideoutBonus,
   HideoutItem,
@@ -10,105 +30,13 @@ import type {
   StationDependent,
   Trader,
 } from "@/types/hideout";
-import { safeUrl } from "./safeUrl";
 
-/** Roubles are an item too; one rouble is worth exactly one rouble. */
-export const ROUBLES_ID = "5449016a4bdc2d6f028b456f";
-
-type UnknownRecord = Record<string, unknown>;
-
-/**
- * A translation dictionary, e.g. from `hideout_en`:
- * { "hideout_area_23_name": "Gym", ... }. Values are checked when read.
- */
-export type Translations = Readonly<Record<string, unknown>>;
-
-const isRecord = (v: unknown): v is UnknownRecord =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown, fallback = 0): number =>
-  typeof v === "number" && Number.isFinite(v) ? v : fallback;
-const records = (v: unknown): UnknownRecord[] =>
-  Array.isArray(v) ? v.filter(isRecord) : [];
-/** a reference is either an id string or an object carrying an id */
-const refId = (v: unknown): string =>
-  typeof v === "string" ? v : isRecord(v) ? str(v.id) : "";
-const priceOrNull = (v: unknown): number | null =>
-  typeof v === "number" && v > 0 ? v : null;
-const numOrNull = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
-
-/* ------------------------------------------------------------------ */
-/* translations & names                                               */
-/* ------------------------------------------------------------------ */
-
-/** One shared empty dictionary, so "no translations yet" has a stable identity. */
-export const EMPTY_TRANSLATIONS: Translations = Object.freeze(
-  {} as Record<string, unknown>,
-);
-
-/** The `*_en` files are plain key -> text objects; anything else is ignored. */
-export function parseTranslations(data: unknown): Translations {
-  return isRecord(data) ? data : EMPTY_TRANSLATIONS;
-}
-
-/** Look a key up in a dictionary; undefined if missing or not a string. */
-export function translate(
-  translations: Translations | undefined,
-  key: string | undefined,
-): string | undefined {
-  if (!translations || !key) return undefined;
-  const value = translations[key];
-  return typeof value === "string" && value !== "" ? value : undefined;
-}
-
-/**
- * Untranslated strings look like "hideout_area_23_name" or
- * "54cb50c76803fa8b248b4571 Nickname".
- */
-export function looksUntranslated(text: string | null | undefined): boolean {
-  if (!text) return true;
-  return (
-    /^[0-9a-f]{24}(\s|$)/i.test(text) ||
-    /^hideout_/i.test(text) ||
-    /^[a-z0-9]+(_[a-z0-9]+)+$/.test(text)
-  );
-}
-
-/** "air-filtering-unit" -> "Air Filtering Unit" */
-export function prettifyName(normalizedName: string): string {
-  return normalizedName
-    .split("-")
-    .filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
-}
-
-/** "ExperienceRate" -> "Experience Rate", "aim_drills" -> "Aim drills" */
-export function humanizeId(id: string): string {
-  return id
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ")
-    .trim()
-    .replace(/^./, (c) => c.toUpperCase());
-}
-
-/**
- * Best available display name: the dictionary entry for `name`, then `name`
- * itself if it is already readable, then a prettified normalizedName.
- */
-export function displayName(
-  name: string | undefined,
-  normalizedName: string | undefined,
-  fallback = "Unknown",
-  translations?: Translations,
-): string {
-  const translated = translate(translations, name);
-  if (translated) return translated;
-  if (name && !looksUntranslated(name)) return name;
-  if (normalizedName) return prettifyName(normalizedName);
-  return name || fallback;
-}
+// What used to be defined in this file and is now shared (translations and
+// names, price and duration formatting, the price policy) is still importable
+// from here, so existing imports keep working.
+export * from "@/lib/names";
+export * from "@/lib/format";
+export * from "@/lib/pricing";
 
 /* ------------------------------------------------------------------ */
 /* unwrapping the payload                                             */
@@ -295,7 +223,8 @@ export function parseTraders(
 
 /**
  * Pick out only the requested items from the (huge) items payload, so we keep
- * a few dozen small objects instead of thousands.
+ * a few dozen small objects instead of thousands. Only what the hideout needs
+ * is kept; the price is the flea price (see lib/pricing.ts).
  */
 export function parseItems(
   data: unknown,
@@ -318,25 +247,22 @@ export function parseItems(
         translations,
       ),
       iconLink: safeUrl(raw.iconLink) ?? safeUrl(raw.gridImageLink),
-      lowPrice: priceOrNull(raw.low24hPrice) ?? priceOrNull(raw.lastLowPrice),
-      avgPrice: priceOrNull(raw.avg24hPrice),
+      lastLowPrice: positiveOrNull(raw.lastLowPrice),
     });
   }
   return map;
 }
 
 /* ------------------------------------------------------------------ */
-/* cost & formatting                                                  */
+/* cost                                                               */
 /* ------------------------------------------------------------------ */
 
-/** Best available unit price: 24h low, else 24h average. */
+/** What one of the item costs (the flea price; roubles are worth 1). */
 export function unitPrice(
   item: HideoutItem | undefined,
   itemId: string,
 ): number | null {
-  if (itemId === ROUBLES_ID) return 1;
-  if (!item) return null;
-  return item.lowPrice ?? item.avgPrice;
+  return buyPrice(itemId, item);
 }
 
 export function levelCost(
@@ -353,24 +279,6 @@ export function levelCost(
   return { total, missing };
 }
 
-const priceFormatter = new Intl.NumberFormat("en-US");
-
-export function formatPrice(price: number | null | undefined): string {
-  return price == null
-    ? "N/A"
-    : `${priceFormatter.format(Math.round(price))} ₽`;
-}
-
-export function formatDuration(seconds: number): string {
-  if (seconds <= 0) return "Instant";
-  const totalMinutes = Math.max(1, Math.round(seconds / 60));
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${minutes}m`;
-  if (minutes === 0) return `${hours}h`;
-  return `${hours}h ${minutes}m`;
-}
-
 /**
  * Station opened when /hideout is visited without an id: the first one in
  * in-game order that actually has levels. Change this if you'd rather start
@@ -380,17 +288,6 @@ export function pickDefaultStation(
   stations: HideoutStation[],
 ): HideoutStation | undefined {
   return stations.find((s) => s.levels.length > 0) ?? stations[0];
-}
-
-/**
- * "1,500 ₽", or "≥ 1,500 ₽" when some items have no price and so aren't in
- * the total, or "N/A" when nothing could be priced.
- */
-export function formatCost(total: number, missing: number): string {
-  if (missing > 0) {
-    return total > 0 ? `≥ ${formatPrice(total)}` : "N/A";
-  }
-  return formatPrice(total);
 }
 
 /**

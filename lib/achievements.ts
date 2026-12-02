@@ -5,7 +5,9 @@ import {
   prettifyName,
   translate,
   type Translations,
-} from "@/lib/hideout";
+} from "@/lib/names";
+import { isRecord, numOrNull, str } from "@/lib/parse";
+import { safeUrl } from "@/lib/safeUrl";
 import type { SortOrder } from "@/types/item";
 import type {
   Achievement,
@@ -13,15 +15,6 @@ import type {
   AchievementSortKey,
   FilterOption,
 } from "@/types/achievement";
-import { safeUrl } from "./safeUrl";
-
-type UnknownRecord = Record<string, unknown>;
-
-const isRecord = (v: unknown): v is UnknownRecord =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const numOrNull = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
 
 /* ------------------------------------------------------------------ */
 /* labels                                                             */

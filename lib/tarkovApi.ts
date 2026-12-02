@@ -94,6 +94,14 @@ export function canUseSavedCopy(error: unknown): boolean {
   return true;
 }
 
+/**
+ * A definite "this file does not exist" (for example no season is running),
+ * as opposed to an outage.
+ */
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof TarkovFetchError && error.status === 404;
+}
+
 /** The files are wrapped in `{ data: ... }`. */
 function unwrap<T>(json: unknown): T {
   const data = (json as { data?: unknown } | null)?.data;

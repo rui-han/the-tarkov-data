@@ -80,8 +80,8 @@ export interface HideoutItem {
   id: string;
   name: string;
   iconLink?: string;
-  lowPrice: number | null;
-  avgPrice: number | null;
+  /** current lowest flea offer, null when there is none (see lib/pricing.ts) */
+  lastLowPrice: number | null;
 }
 
 export interface FetchedData {

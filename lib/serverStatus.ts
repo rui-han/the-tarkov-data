@@ -1,14 +1,9 @@
+import { isRecord, str, type UnknownRecord } from "@/lib/parse";
 import type {
   ServerStatusInfo,
   ServiceStatus,
   StatusLevel,
 } from "@/types/server_status";
-
-type UnknownRecord = Record<string, unknown>;
-
-const isRecord = (v: unknown): v is UnknownRecord =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 const MAX_MESSAGES = 3;
 

@@ -1,4 +1,4 @@
-import { EMPTY_TRANSLATIONS, type Translations } from "@/lib/hideout";
+import { EMPTY_TRANSLATIONS, type Translations } from "@/lib/names";
 
 /**
  * Parsing the big payloads (items, tasks, ...) is the most expensive thing the

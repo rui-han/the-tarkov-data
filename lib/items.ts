@@ -1,22 +1,18 @@
-import { toArray } from "@/lib/tarkovApi";
 import {
   displayName,
   looksUntranslated,
   translate,
   type Translations,
-} from "@/lib/hideout";
+} from "@/lib/names";
+import {
+  isRecord,
+  listFrom,
+  numOrNull,
+  positiveOrNull,
+  str,
+} from "@/lib/parse";
+import { safeUrl } from "@/lib/safeUrl";
 import type { Item, ItemSortKey, SortOrder, TraderSell } from "@/types/item";
-import { safeUrl } from "./safeUrl";
-
-type UnknownRecord = Record<string, unknown>;
-
-const isRecord = (v: unknown): v is UnknownRecord =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const numOrNull = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
-const positiveOrNull = (v: unknown): number | null =>
-  typeof v === "number" && v > 0 ? v : null;
 
 /* ------------------------------------------------------------------ */
 /* categories                                                         */
@@ -48,12 +44,6 @@ export function categoryOf(types: string[]): string {
 /* parsing                                                            */
 /* ------------------------------------------------------------------ */
 
-/** The payload is `{ items: { <id>: {...} } }`; also accept arrays. */
-function itemList(data: unknown): unknown[] {
-  const inner = isRecord(data) && data.items != null ? data.items : data;
-  return toArray<unknown>(inner);
-}
-
 function bestTraderSell(sellToTrader: unknown): TraderSell | null {
   if (!Array.isArray(sellToTrader)) return null;
   let best: TraderSell | null = null;
@@ -75,7 +65,7 @@ export function parseItemList(
 ): Item[] {
   const items: Item[] = [];
 
-  for (const raw of itemList(data)) {
+  for (const raw of listFrom(data, "items")) {
     if (!isRecord(raw) || typeof raw.id !== "string") continue;
 
     const normalizedName = str(raw.normalizedName);

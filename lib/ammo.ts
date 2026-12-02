@@ -1,17 +1,7 @@
-import { toArray } from "@/lib/tarkovApi";
-import { looksUntranslated, translate, type Translations } from "@/lib/hideout";
+import { looksUntranslated, translate, type Translations } from "@/lib/names";
+import { isRecord, listFrom, num, positiveOrNull, str } from "@/lib/parse";
+import { safeUrl } from "@/lib/safeUrl";
 import type { Ammo } from "@/types/ammo";
-import { safeUrl } from "./safeUrl";
-
-type UnknownRecord = Record<string, unknown>;
-
-const isRecord = (v: unknown): v is UnknownRecord =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown, fallback = 0): number =>
-  typeof v === "number" && Number.isFinite(v) ? v : fallback;
-const positiveOrNull = (v: unknown): number | null =>
-  typeof v === "number" && v > 0 ? v : null;
 
 /**
  * Rule of thumb for comparing rounds: the highest armor class (1 to 6) whose
@@ -48,10 +38,9 @@ function fallbackName(normalizedName: string): string {
  * available.
  */
 export function parseAmmo(data: unknown, translations?: Translations): Ammo[] {
-  const inner = isRecord(data) && data.items != null ? data.items : data;
   const ammo: Ammo[] = [];
 
-  for (const raw of toArray<unknown>(inner)) {
+  for (const raw of listFrom(data, "items")) {
     if (!isRecord(raw) || typeof raw.id !== "string") continue;
 
     const types = Array.isArray(raw.types) ? raw.types : [];

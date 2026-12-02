@@ -17,7 +17,9 @@ import { useItems } from "@/hooks/useItems";
 import { useTraderMap } from "@/hooks/useHideoutData";
 import ItemRow from "./ItemRow";
 import ItemsTableHead from "./ItemsTableHead";
+import DataError from "../layout/DataError";
 import { filterItems, listCategories, sortItems } from "@/lib/items";
+// MUI
 import {
   Alert,
   Box,
@@ -166,15 +168,7 @@ export default function ItemsTable({
     };
   }, [loadMoreItems, hasMore]);
 
-  if (error) {
-    return (
-      <Box m={3}>
-        <Typography color="error">
-          Error loading items: {error.message}
-        </Typography>
-      </Box>
-    );
-  }
+  if (error) return <DataError error={error} what="items" />;
 
   return (
     <Box sx={{ width: "100%", maxWidth: 1200, margin: "auto", mt: 4, px: 2 }}>

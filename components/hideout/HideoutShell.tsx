@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { useHideoutStations } from "@/hooks/useHideoutData";
 import HideoutNav from "@/components/hideout/HideoutNav";
+import DataError from "../layout/DataError";
 // MUI
 import {
   Box,
@@ -34,14 +35,7 @@ export default function HideoutShell({
     );
   }, [hideoutStations, searchQuery]);
 
-  if (error) {
-    console.error("Error fetching hideout data:", error);
-    return (
-      <Typography color="error" sx={{ p: 4 }}>
-        Failed to load hideout data. Please try again later.
-      </Typography>
-    );
-  }
+  if (error) return <DataError error={error} what="hideout data" />;
 
   // the spinner is only for real loading
   if (isLoading) {

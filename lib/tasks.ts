@@ -1,11 +1,23 @@
-import { toArray } from "@/lib/tarkovApi";
 import {
   displayName,
   looksUntranslated,
   translate,
   type Translations,
-} from "@/lib/hideout";
+} from "@/lib/names";
 import { typeLabel } from "@/lib/items";
+import {
+  isRecord,
+  listFrom,
+  num,
+  numOrNull,
+  records,
+  refId,
+  refIds,
+  str,
+  strings,
+  type UnknownRecord,
+} from "@/lib/parse";
+import { safeUrl } from "@/lib/safeUrl";
 import type { SortOrder } from "@/types/item";
 import type {
   GameMap,
@@ -16,39 +28,9 @@ import type {
   TaskRewards,
   TaskSortKey,
 } from "@/types/task";
-import { safeUrl } from "./safeUrl";
 
 /** Filter value meaning "tasks that aren't tied to a map" */
 export const ANY_MAP = "__any__";
-
-type UnknownRecord = Record<string, unknown>;
-
-const isRecord = (v: unknown): v is UnknownRecord =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown, fallback = 0): number =>
-  typeof v === "number" && Number.isFinite(v) ? v : fallback;
-const numOrNull = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
-const records = (v: unknown): UnknownRecord[] =>
-  Array.isArray(v) ? v.filter(isRecord) : [];
-/** a reference is either an id string or an object carrying an id */
-const refId = (v: unknown): string =>
-  typeof v === "string" ? v : isRecord(v) ? str(v.id) : "";
-const refIds = (v: unknown): string[] =>
-  Array.isArray(v) ? v.map(refId).filter(Boolean) : [];
-const strings = (v: unknown): string[] =>
-  typeof v === "string"
-    ? [v]
-    : Array.isArray(v)
-    ? v.filter((x): x is string => typeof x === "string")
-    : [];
-
-/** The payload is `{ <key>: { <id>: {...} } }`; also accept bare arrays. */
-function listFrom(data: unknown, key: string): unknown[] {
-  const inner = isRecord(data) && data[key] != null ? data[key] : data;
-  return toArray<unknown>(inner);
-}
 
 /* ------------------------------------------------------------------ */
 /* parsing                                                            */

@@ -155,8 +155,7 @@ export default function ItemRequirementsTable({
         color="text.secondary"
         sx={{ display: "block", mt: 1 }}
       >
-        Prices are flea market estimates (24h low, falling back to the 24h
-        average).
+        Prices are the lowest current flea market offers.
         {!itemsLoading && missing > 0
           ? ` ${missing} item${missing > 1 ? "s" : ""} without a price ${
               missing > 1 ? "are" : "is"

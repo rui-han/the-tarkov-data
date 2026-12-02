@@ -12,6 +12,7 @@ import { GAME_MODE_LABELS } from "@/lib/tarkovApi";
 // components
 import FavoriteAmmoCard from "@/components/users/dashboard/FavoriteAmmoCard";
 import Watchlist from "@/components/users/dashboard/Watchlist";
+import DataError from "@/components/layout/DataError";
 // MUI
 import {
   Alert,
@@ -154,10 +155,7 @@ function DashboardContent() {
   if (loadFailed && !isLoaded) {
     return (
       <Box textAlign="center" mt={4}>
-        <Alert severity="error">
-          <AlertTitle>Error</AlertTitle>
-          Failed to load your favorites. Please try again.
-        </Alert>
+        <DataError error={ammoError} what="ammunition data" />
         <Button onClick={() => loadFavorites()} sx={{ mt: 2 }}>
           Try Again
         </Button>

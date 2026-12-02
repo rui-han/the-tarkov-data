@@ -1,5 +1,6 @@
-import { toArray } from "@/lib/tarkovApi";
-import { ROUBLES_ID, formatPrice } from "@/lib/hideout";
+import { formatPrice } from "@/lib/format";
+import { isRecord, listFrom, num, refId, str } from "@/lib/parse";
+import { buyPrice, sellValue } from "@/lib/pricing";
 import type { HideoutStation } from "@/types/hideout";
 import type { Item, SortOrder } from "@/types/item";
 import type {
@@ -10,17 +11,6 @@ import type {
   CraftRow,
   CraftSortKey,
 } from "@/types/craft";
-
-type UnknownRecord = Record<string, unknown>;
-
-const isRecord = (v: unknown): v is UnknownRecord =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown, fallback = 0): number =>
-  typeof v === "number" && Number.isFinite(v) ? v : fallback;
-/** a reference is either an id string or an object carrying an id */
-const refId = (v: unknown): string =>
-  typeof v === "string" ? v : isRecord(v) ? str(v.id) : "";
 
 /** `attributes` is `{ tool: true }`; a `[{ name, value }]` list is accepted too. */
 function hasFlag(attributes: unknown, name: string): boolean {
@@ -36,16 +26,10 @@ function hasFlag(attributes: unknown, name: string): boolean {
 /* parsing                                                            */
 /* ------------------------------------------------------------------ */
 
-/** The payload is a bare array; `{ crafts: [...] }` and id-keyed objects work too. */
-function craftList(data: unknown): unknown[] {
-  const inner = isRecord(data) && data.crafts != null ? data.crafts : data;
-  return toArray<unknown>(inner);
-}
-
 export function parseCrafts(data: unknown): Craft[] {
   const crafts: Craft[] = [];
 
-  for (const raw of craftList(data)) {
+  for (const raw of listFrom(data, "crafts")) {
     if (!isRecord(raw) || typeof raw.id !== "string") continue;
 
     const product = isRecord(raw.productItem) ? raw.productItem : null;
@@ -83,26 +67,10 @@ export function parseCrafts(data: unknown): Craft[] {
 /* economics                                                          */
 /* ------------------------------------------------------------------ */
 
-/** Flea price: the last lowest offer, else the 24h average. */
-function fleaPrice(item: Item | undefined): number | null {
-  return item ? item.lastLowPrice ?? item.avg24hPrice : null;
-}
-
-/** What it costs to get one: roubles are worth 1, everything else is bought on the flea. */
-function unitCost(itemId: string, item: Item | undefined): number | null {
-  return itemId === ROUBLES_ID ? 1 : fleaPrice(item);
-}
-
-/** What one is worth: the flea price, else what a trader pays for it. */
-function unitValue(itemId: string, item: Item | undefined): number | null {
-  if (itemId === ROUBLES_ID) return 1;
-  if (!item) return null;
-  return fleaPrice(item) ?? item.bestSell?.price ?? null;
-}
-
 /**
  * Tools are not consumed, so they are not part of the cost. Flea market fees
- * are not included either, which makes the profit an upper estimate.
+ * are not included either, which makes the profit an upper estimate. Prices
+ * follow lib/pricing.ts.
  */
 export function computeEconomics(
   craft: Craft,
@@ -111,13 +79,13 @@ export function computeEconomics(
   let total = 0;
   let missing = 0;
   for (const ingredient of craft.ingredients) {
-    const price = unitCost(ingredient.itemId, itemsById.get(ingredient.itemId));
+    const price = buyPrice(ingredient.itemId, itemsById.get(ingredient.itemId));
     if (price == null) missing++;
     else total += price * ingredient.count;
   }
   const cost = missing === 0 ? total : null;
 
-  const productPrice = unitValue(
+  const productPrice = sellValue(
     craft.productItemId,
     itemsById.get(craft.productItemId),
   );
